@@ -1,5 +1,3 @@
-from locale import currency
-
 import matplotlib.pyplot as plt
 import yfinance as yf
 import streamlit as st
@@ -45,7 +43,7 @@ def sma(prices,window):
     return prices.rolling(window).mean()
 
 def ema(prices,span):
-    return prices.emw(span=span, adjust = False).mean()
+    return prices.ewm(span=span, adjust = False).mean()
 
 def macd(prices, fast=12, slow=26, signal=9):
     macd_line=ema(prices,fast)-ema(prices,slow)
@@ -59,7 +57,7 @@ def add_indicators(df,ema_span):
     close= out["Close"]
     out["SMA 50"] = sma(close , 50)
     out["SMA 200"] = sma(close , 200)
-    out[f"EMA{ema_span}"] = ema(close, ema_span)
+    out[f"EMA {ema_span}"] = ema(close, ema_span)
     out["MACD"], out["Signal"], out["Histogram"] = macd(close)
 
     return out
@@ -87,8 +85,9 @@ def make_chart(window, overlays, ema_span, ticker, currency):
 
     ax_macd.bar(window.index, window["Histogram"], width = 0.8, color="grey", alpha=0.5, label="Histogram")
     ax_macd.plot(window.index, window["MACD"], label="MACD")
+    ax_macd.plot(window.index, window["Signal"], label = "Signal")
     ax_macd.set_ylabel("MACD")
-    ax_macd.legend(loc="Upper Left")
+    ax_macd.legend(loc="upper left")
     ax_macd.grid(alpha = 0.3)
 
     fig.tight_layout()
@@ -100,7 +99,7 @@ st.title("Stock Analyser")
 
 ticker = st.text_input("Ticker (e.g. MSFT)", value='MSFT').strip().upper()
 
-choice = st.radio("Period", ["5 days", "1 Month", "3 Months", "1 Year", "5 Years", "Max", "Custom"],index=3,horizontal=True)
+choice = st.radio("Period", ["5 Days", "1 Month", "3 Months", "1 Year", "5 Years", "Max", "Custom"],index=3,horizontal=True)
 
 end_date = date.today()
 if choice == "Custom":
@@ -108,7 +107,7 @@ if choice == "Custom":
     start_date = col1.date_input("Start Date", value = end_date - timedelta(days=365))
     end_date = col2.date_input("End Date", value=end_date)
 elif choice=="Max":
-    start_date = date(1970,1,1)
+    start_date = date(1975, 1, 1)
 else:
     start_date = end_date - timedelta(days=Preset_Days[choice])
 
@@ -128,6 +127,11 @@ if df.empty:
     st.error(f"No Data Found for {ticker} between these dates. Check the Ticker and Dates")
     st.stop()
 
+df = trim_to_window(add_indicators(df, ema_span), start_date)
+if df.empty:
+    st.error("No trading days in this period. Try a longer one.")
+    st.stop()
+
 currency = load_currency(ticker)
 returns = daily_returns(df["Adj Close"])
 
@@ -139,6 +143,6 @@ m2.metric("Daily Volatility", f"{daily_volatility(returns):.2%}")
 m3.metric("Annualised Volatility", f"{annual_volatility(returns):.2%}")
 
 st.subheader("Price and Indicators")
-st.pyplot(make_chart(window, overlays, ema_span, ticker, currency))
+st.pyplot(make_chart(df, overlays, ema_span, ticker, currency))
 
 st.caption("NOT INVESTMENT ADVICE")
